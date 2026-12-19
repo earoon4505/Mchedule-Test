@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { BlackMageSilhouetteIcon } from '../common/BlackMageIcon';
 import { CharacterInfo, CharacterProgressRecord, AppSettings, PipSettings, ApiKeyItem } from '../../types';
-import { WEEKLY_BOSSES, EPIC_DUNGEONS, DAILY_BOSSES, BLACK_MAGE_BOSS } from '../../data/defaultTasks';
+import { WEEKLY_BOSSES, EPIC_DUNGEONS, DAILY_BOSSES, BLACK_MAGE_BOSS, getEffectiveWeeklyBossThreshold } from '../../data/defaultTasks';
 import { MapleIcon } from '../common/MapleIcon';
 import { 
   ALL_COMMON_CONTENTS, 
@@ -65,12 +65,12 @@ export interface ProgressPanelSectionConfig {
 export const DEFAULT_PROGRESS_SECTIONS: ProgressPanelSectionConfig[] = [
   { id: 'total_rate', label: '전체 달성률', visible: true },
   { id: 'daily_tasks', label: '일일 컨텐츠', visible: true },
-  { id: 'daily_boss', label: '일일 보스', visible: true },
-  { id: 'weekly_tasks', label: '주간 컨텐츠', visible: true },
+  { id: 'daily_boss', label: '일일 보스', visible: false },
+  { id: 'weekly_tasks', label: '주간 컨텐츠', visible: false },
   { id: 'weekly_boss', label: '주간 보스', visible: true },
-  { id: 'black_mage', label: '검은 마법사', visible: true },
-  { id: 'custom_tasks', label: '커스텀', visible: true },
-  { id: 'meso_daily_boss', label: '일일 보스 결정석 (일주일 누적)', visible: true },
+  { id: 'black_mage', label: '검은 마법사', visible: false },
+  { id: 'custom_tasks', label: '커스텀', visible: false },
+  { id: 'meso_daily_boss', label: '일일 보스 결정석 (일주일 누적)', visible: false },
   { id: 'meso_weekly_boss', label: '주간 보스 결정석', visible: true },
   { id: 'meso_black_mage', label: '검은 마법사 결정석', visible: true },
   { id: 'common_contents', label: '계정 컨텐츠', visible: true },
@@ -82,7 +82,7 @@ const SECTIONS_STORAGE_KEY = 'mapleschedule_progress_panel_sections_v1';
 function getStoredProgressSections(): ProgressPanelSectionConfig[] {
   try {
     const raw = localStorage.getItem(SECTIONS_STORAGE_KEY);
-    if (!raw) return DEFAULT_PROGRESS_SECTIONS;
+    if (!raw) return DEFAULT_PROGRESS_SECTIONS.map((s) => ({ ...s }));
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return DEFAULT_PROGRESS_SECTIONS;
 
@@ -463,8 +463,7 @@ export const ProgressPanel: React.FC<ProgressPanelProps> = React.memo(({
       doneWeeklyTasks += weeklyTaskIds.filter((id) => rec?.weeklyTasks?.[id]?.completed).length;
 
       // 4. 주간 보스 통계 & 결정석 메소
-      const selectedBossCount = (char.selectedBossIds || []).length;
-      const bossThreshold = selectedBossCount === 0 ? 0 : (char.weeklyBossThreshold ?? Math.min(12, selectedBossCount));
+      const bossThreshold = getEffectiveWeeklyBossThreshold(char);
       const allClearedBosses = WEEKLY_BOSSES.filter((b) => rec?.weeklyBosses?.[b.id]?.completed);
       const clearedCount = allClearedBosses.length;
 
@@ -938,8 +937,7 @@ export const ProgressPanel: React.FC<ProgressPanelProps> = React.memo(({
         return (
           <div className="space-y-2.5 pt-1">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200 text-xs">
-                <Sparkles className="w-3.5 h-3.5 text-orange-500" />
+              <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200 text-sm">
                 <span>계정 컨텐츠</span>
                 {accountAlertStatus?.hasAlert && (
                   <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-red-500 text-white animate-pulse shadow-2xs">
@@ -1159,8 +1157,7 @@ export const ProgressPanel: React.FC<ProgressPanelProps> = React.memo(({
       {mobileMode !== 'common' && (
         <div className="p-4 flex items-center justify-between gap-2 pb-3">
           <div className="flex items-center gap-2 min-w-0">
-            <BarChart3 className="w-4 h-4 text-orange-500 flex-shrink-0" />
-            <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider truncate">
+            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200 tracking-tight truncate">
               진행 현황
             </h3>
           </div>
@@ -1235,7 +1232,6 @@ export const ProgressPanel: React.FC<ProgressPanelProps> = React.memo(({
             {/* 모달 헤더 */}
             <div className="p-4 border-b border-th-border-panel bg-th-panel flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <SlidersHorizontal className="w-4 h-4 text-orange-500" />
                 <h3 className="font-bold text-sm text-slate-900 dark:text-white">
                   진행 현황 UI 편집
                 </h3>
@@ -1330,7 +1326,7 @@ export const ProgressPanel: React.FC<ProgressPanelProps> = React.memo(({
                 type="button"
                 onClick={handleResetSections}
                 className="px-3 py-1.5 rounded-xl bg-th-pill-soft hover:bg-th-pill-hover border border-th-border-pill text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors"
-                title="기본 순서 및 전체 표시로 초기화"
+                title="기본 순서 및 기본 표시 설정으로 초기화"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>기본값 초기화</span>
@@ -1355,7 +1351,6 @@ export const ProgressPanel: React.FC<ProgressPanelProps> = React.memo(({
             {/* 모달 헤더 (요구사항 8: X 버튼 제거) */}
             <div className="p-4 border-b border-th-border-panel bg-th-panel flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-orange-500" />
                 <h3 className="font-bold text-sm text-slate-900 dark:text-white">
                   계정 컨텐츠 편집
                 </h3>
